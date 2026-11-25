@@ -17,7 +17,7 @@ farmconnect/backend/
     │   └── registry.py        # Imports all models so Alembic can see them
     │
     ├── shared/                # 🧩 SHARED BUSINESS LOGIC
-    │   ├── models.py          # Tables shared across features (e.g., users, regions, crops)
+    │   ├── models.py          # Tables shared across features (e.g., users, regions, crops)    ?
     │   ├── schemas.py         # Shared Pydantic models (e.g., pagination, basic user response)
     │   └── services/          # e.g., EmailService, CloudinaryService, PaystackService
     │
@@ -26,9 +26,9 @@ farmconnect/backend/
     │   ├── schemas.py         # LoginRequest, TokenResponse, OTPVerify
     │   ├── service.py         # Hash password, verify OTP, rotate refresh token
     │   ├── router.py          # /api/v1/auth/login, /register, /reset-password
-    │   └── dependencies.py    # get_current_active_user (role-aware)
+    │   └── dependencies.py    # get_current_active_user (role-aware)                           ?
     │
-    ├── users/                 # 👤 USER PROFILES & PHONES
+    ├── users/                 # 👤 USER PROFILES & PHONES                                      ?
     │   ├── models.py          # user_phones
     │   ├── schemas.py         # PhoneCreate, UserProfileUpdate
     │   ├── service.py         # Add phone, change primary phone
