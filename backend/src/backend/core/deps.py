@@ -8,11 +8,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .database import AsyncSessionLocal
-from .enums import UserRole, UserStatus
-from .exceptions import AuthError, ForbiddenError
-from .security import decode_access_token
-from ..shared.models import User
+from backend.core.database import AsyncSessionLocal
+from  backend.core.enums import UserRole, UserStatus
+from backend.core.exceptions import AuthError, ForbiddenError
+from backend.core.security import decode_access_token
+from backend.shared.models import User
 
  
 # def get_db():

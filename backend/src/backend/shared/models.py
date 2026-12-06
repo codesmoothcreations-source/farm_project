@@ -6,7 +6,6 @@ from sqlalchemy import (
     Boolean,
     ForeignKey,
     Index,
-    Integer,
     SmallInteger,
     TIMESTAMP,
     Text,
@@ -16,8 +15,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.database import Base, pg_enum
-from ..core.enums import CropCategory, UserRole, UserStatus
+from backend.core.database import Base, pg_enum
+from backend.core.enums import CropCategory, UserRole, UserStatus
 
 
 class Region(Base):
@@ -53,7 +52,6 @@ class Crop(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
-
 
 
 class User(Base):
@@ -107,48 +105,14 @@ class User(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
-
-    credential: Mapped["UserCredential"] = relationship(
+    # Relationships
+    credential: Mapped["UserCredential"] = relationship(  # type: ignore
         back_populates="user",
         cascade="all, delete-orphan",
         uselist=False,
         lazy="selectin",   # auto-load with the user — every auth request needs it
     )
-
-
-
-class UserCredential(Base):
-    __tablename__ = "user_credentials"
-
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        primary_key=True,
+    phones: Mapped[list["UserPhone"]] = relationship( # type: ignore
+        back_populates="user", 
+        cascade="all, delete-orphan"
     )
-    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    password_changed_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
-    )
-    token_version: Mapped[int] = mapped_column(
-        Integer, nullable=False, server_default=text("0")
-    )
-    failed_login_count: Mapped[int] = mapped_column(
-        SmallInteger, nullable=False, server_default=text("0")
-    )
-    last_failed_login_at: Mapped[datetime | None] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    locked_until: Mapped[datetime | None] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-        onupdate=func.now(),
-    )
-
-    user: Mapped["User"] = relationship(back_populates="credential")

@@ -1,12 +1,17 @@
 # (settings: DB URL, JWT secret, SMTP)
+from pathlib import Path
+from typing import Annotated
 from functools import lru_cache
 
 from pydantic import PostgresDsn, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
+
+
+_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_ENV_FILE,
         env_file_encoding='utf-8',
         case_sensitive=True,
         extra='ignore',
@@ -34,7 +39,7 @@ class Settings(BaseSettings):
     LOCKOUT_MINUTES: int = 15
 
     # Cross
-    ALLOWED_ORIGINS: list[str] = ["http://localhost:3000"]
+    ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     @property
     def is_product(self) -> bool:
@@ -42,10 +47,13 @@ class Settings(BaseSettings):
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
-    def _split_cross(cls, v):
-        """Accept comma separated from .env: http://a.com,http://b.com"""
-        if isinstance(v, str) and not v.strip().startswith("["):
-            return [x.strip() for x in v.split(",") if x.strip()]
+    def _split_origins(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            if v.startswith("["):                      # allow JSON too
+                import json
+                return json.loads(v)
+            return [x.strip() for x in v.split(",") if x.strip()]   # comma-separated
         return v
 
 
@@ -54,7 +62,7 @@ class Settings(BaseSettings):
 # result instead of re-executing the function
 @lru_cache
 def get_settings() -> Settings:
-    return Settings
+    return Settings()
 
 
 settings = get_settings()
