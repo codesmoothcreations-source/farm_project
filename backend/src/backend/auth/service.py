@@ -40,7 +40,7 @@ from backend.auth.schemas import (
     TokenResponse,
 )
 from backend.core.config import settings
-from backend.core.enums import OTPPurpose, UserStatus
+from backend.core.enums import OtpPurpose, UserStatus
 from backend.core.exceptions import (
     AuthError,
     ConflictError,
@@ -114,7 +114,7 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> User:
 
     # 5. Generate + store the verify-email OTP (helper flushes, does not commit).
     raw_code = await _generate_and_store_otp(
-        db, user.email, OTPPurpose.VERIFY_EMAIL, ip=None
+        db, user.email, OtpPurpose.VERIFY_EMAIL, ip=None
     )
 
     # 6. Single commit for user + credential + OTP.
@@ -122,7 +122,7 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> User:
     await db.refresh(user)
 
     # 7. Email AFTER commit — a failed send must not roll back the account.
-    await _send_otp_email(user.email, raw_code, OTPPurpose.VERIFY_EMAIL.value)
+    await _send_otp_email(user.email, raw_code, OtpPurpose.VERIFY_EMAIL.value)
 
     return user
 
@@ -139,7 +139,7 @@ async def verify_email_otp(db: AsyncSession, email: str, code: str) -> User:
     result = await db.execute(
         select(OTPCode).where(
             OTPCode.email == email,
-            OTPCode.purpose == OTPPurpose.VERIFY_EMAIL,
+            OTPCode.purpose == OtpPurpose.VERIFY_EMAIL,
             OTPCode.consumed_at.is_(None),
             OTPCode.expires_at > now,
         )
