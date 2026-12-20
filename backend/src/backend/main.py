@@ -1,29 +1,102 @@
+"""
+FarmConnect — FastAPI application entry point.
+
+Responsibilities:
+    - Create the FastAPI app with metadata
+    - Attach CORS middleware (reads ALLOWED_ORIGINS from settings)
+    - Attach exception handlers (AppError → consistent JSON error shape)
+    - Mount all feature routers under API_V1_PREFIX
+    - Expose a /health endpoint for monitoring / readiness probes
+    - Lifespan: sanity-check DB connectivity on startup
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .core.enums import UserRole
+from sqlalchemy import text
 
+from backend.auth.router import router as auth_router
 from .core.config import settings
+from backend.core.database import engine
+from backend.core.exceptions import register_exception_handlers
 
 
-app = FastAPI(
-    title=settings.APP_NAME,
-    debug=settings.DEBUG,
-    docs_url="/docs",
-    redoc_url="/redoc",
-)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    startup + shutdown hooks.
 
-app.add_middleware(
-    CORSMiddleware,
-    # Change this to use a list from our env file
-    allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    startup: verufy if the database is reachable. Fail fast if not -- 
+    better to crush on boot than: server broken request.
+    """
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        print(f"[startup] DB OK -- {settings.ENV}")
+        pass
+    except Exception as exc:
+        # Don't kill the app on startup if the DB is breafly unavailable -- 
+        # Just log. In production you may want to fail fast instead
+        print(f"[startup] DB check failed: {exc}")
+
+    yield # app serves traffic here
+
+    # shutdown: dispose the async engin cleanly
+    await engine.dispose()
+    print("[shutdown] engine disposed")
 
 
-app = FastAPI()
+def create_app() -> FastAPI:
+    """Build and configure the Fastapi application."""
+    app = FastAPI(
+        title=settings.APP_NAME,
+        debug=settings.DEBUG,
+        docs_url="/docs" if settings.DEBUG else None,
+        redoc_url="/redoc" if settings.DEBUG else None,
+        openapi_url="/openapi.json" if settings.DEBUG else None,
+        lifespan=lifespan,
+    )
 
-@app.get("/")
-def home():
-    return {"message": "Welcome to the Farm Project API!"}
+
+    # CORS
+    app.add_middleware(
+        CORSMiddleware,
+        # Change this to use a list from our env file
+        allow_origins=settings.ALLOWED_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+    # register the exception next befor routes
+    register_exception_handlers(app)
+
+
+    # Add more routers here as features land:
+    app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
+    # app.include_router(users_router,   prefix=settings.API_V1_PREFIX)
+    # app.include_router(farmers_router, prefix=settings.API_V1_PREFIX)
+
+
+    @app.get("/health", tags=["meta"])
+    async def health() -> dict[str, str]:
+        return {"status" : "od", "env" : settings.ENV}
+
+
+    @app.get("/", tags=["meta"])
+    async def root() -> dict[str, str]:
+        return {
+            "name" : settings.APP_NAME,
+            "docs" : '/docs'if settings.DEBUG else "disabled",
+            "api" : settings.API_V1_PREFIX,
+        }
+
+
+    return app
+
+# The importable ASGI object. uvicorn / gunicorn reference this.
+app = create_app()

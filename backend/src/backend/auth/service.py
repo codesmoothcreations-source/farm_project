@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
 from backend.auth.models import (
     OTPCode,
@@ -75,19 +76,15 @@ _PASSWORD_RESET_EXPIRE_MINUTES = 30
 # ---------------------------------------------------------------------------
 
 async def register_user(db: AsyncSession, payload: RegisterRequest) -> User:
-    """Create a new user + credential + initial verify-email OTP.
-
-    Commits once at the end so user/credential/OTP are atomic.
-    Sends the OTP email only after the commit succeeds.
-    """
-    # 1. Email uniqueness. `func.lower` matches the DB unique index on lower(email).
+    """Create a new user + credential + initial verify-email OTP."""
+    # 1. Fast-path email check (still useful — avoids wasted hashing).
     existing = await db.execute(
         select(User).where(func.lower(User.email) == payload.email)
     )
     if existing.scalar_one_or_none() is not None:
         raise ConflictError("Email already registered")
 
-    # 2. Hash the password (bcrypt runs off the event loop inside hash_password).
+    # 2. Hash the password.
     pw_hash = await hash_password(payload.password)
 
     # 3. Create the User. status is HARDCODED — never trust the client.
@@ -98,12 +95,11 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> User:
         status=UserStatus.ACTIVE,
         preferred_lang=payload.preferred_lang,
         region_id=payload.region_id,
-        # email_verified_at intentionally left NULL
     )
     db.add(user)
-    await db.flush()  # assigns user.id without committing
+    await db.flush()
 
-    # 4. Create the UserCredential. token_version starts at 0.
+    # 4. Create the UserCredential.
     credential = UserCredential(
         user_id=user.id,
         password_hash=pw_hash,
@@ -112,16 +108,24 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> User:
     )
     db.add(credential)
 
-    # 5. Generate + store the verify-email OTP (helper flushes, does not commit).
+    # 5. Verify-email OTP.
     raw_code = await _generate_and_store_otp(
         db, user.email, OtpPurpose.VERIFY_EMAIL, ip=None
     )
 
-    # 6. Single commit for user + credential + OTP.
-    await db.commit()
+    # 6. Commit — but guard the concurrent-duplicate race.
+    #    Two parallel registrations with the same email can both pass step 1
+    #    and then collide on the DB unique index (users_email_lower_uniq).
+    #    Map that IntegrityError to ConflictError so the client gets 409, not 500.
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ConflictError("Email already registered") from exc
+
     await db.refresh(user)
 
-    # 7. Email AFTER commit — a failed send must not roll back the account.
+    # 7. Email AFTER commit.
     await _send_otp_email(user.email, raw_code, OtpPurpose.VERIFY_EMAIL.value)
 
     return user
@@ -271,7 +275,14 @@ async def rotate_refresh_token(
     ip: str | None = None,
     user_agent: str | None = None,
 ) -> TokenResponse:
-    """Rotate a refresh token. Detects and punishes reuse of rotated tokens."""
+    """Rotate a refresh token. Detects and punishes reuse of rotated tokens.
+
+    Concurrency note: the rotation itself is an atomic
+    `UPDATE ... WHERE revoked_at IS NULL RETURNING`. Two concurrent
+    requests holding the same valid token will both pass the checks
+    below, then race on the UPDATE. Exactly one wins; the loser sees
+    zero rows and fires reuse detection.
+    """
     # 1. Look up the presented token by its SHA-256 hash.
     token_hash = sha256_hex(raw_token)
     result = await db.execute(
@@ -281,10 +292,10 @@ async def rotate_refresh_token(
     if row is None:
         raise AuthError("Invalid refresh token")
 
-    # 2. REUSE DETECTION.
-    #    Any token that has already been revoked OR rotated (replaced_by set)
-    #    is being presented again → treat as compromise. Nuke all sessions
-    #    for that user and force re-login.
+    # 2. REUSE DETECTION — sequential case.
+    #    Token was already revoked OR rotated (replaced_by set) → the
+    #    presenter is replaying a dead token. Nuke all sessions for that
+    #    user and force re-login.
     if row.revoked_at is not None or row.replaced_by is not None:
         await _revoke_all_user_tokens(db, row.user_id)
         await db.commit()
@@ -303,19 +314,41 @@ async def rotate_refresh_token(
     if user is None or user.status != UserStatus.ACTIVE:
         raise AuthError("User not found or not active")
 
-    # 5. Issue a brand-new token pair. Helper flushes the new row.
+    # 5. ATOMIC CONSUME — the race guard.
+    #    Row-level lock on `row.id`. Only one concurrent caller wins.
+    #    The loser sees zero rows and treats it as reuse (it effectively
+    #    IS reuse — the token was already consumed by the winner).
+    consume = await db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.id == row.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(timezone.utc))
+        .returning(RefreshToken.id)
+    )
+    if consume.scalar_one_or_none() is None:
+        await _revoke_all_user_tokens(db, row.user_id)
+        await db.commit()
+        raise AuthError(
+            "Refresh token reuse detected — all sessions revoked, "
+            "please log in again"
+        )
+
+    # 6. Won the race — issue a new token pair (helper flushes the row).
     access, new_raw, expires_in = await _issue_token_pair(
         db, user, ip=ip, user_agent=user_agent
     )
 
-    # 6. Link the old token → new token (family chain).
+    # 7. Link old → new (family chain). Note: revoked_at was already set
+    #    by the atomic UPDATE above, so we only set replaced_by here —
+    #    SQLAlchemy will flush just that column.
     new_hash = sha256_hex(new_raw)
     new_row_res = await db.execute(
         select(RefreshToken).where(RefreshToken.token_hash == new_hash)
     )
     new_row = new_row_res.scalar_one()
 
-    row.revoked_at = datetime.now(timezone.utc)
     row.replaced_by = new_row.id
 
     await db.commit()
@@ -490,7 +523,7 @@ async def change_password(
 async def resend_otp(
     db: AsyncSession,
     email: str,
-    purpose: OTPPurpose,
+    purpose: OtpPurpose,
     ip: str | None = None,
 ) -> None:
     """Invalidate any active OTP for (email, purpose) and issue a fresh one."""
@@ -590,7 +623,7 @@ async def _revoke_all_user_tokens(
 async def _generate_and_store_otp(
     db: AsyncSession,
     email: str,
-    purpose: OTPPurpose,
+    purpose: OtpPurpose,
     ip: str | None = None,
 ) -> str:
     """Create a fresh 6-digit OTP row and return the raw (unhashed) code.

@@ -88,7 +88,7 @@ class OTPCode(Base):
         Index("otp_codes_active_idx", "email", "purpose",
             postgresql_where=text("consumed_at IS NULL")),
         Index("otp_codes_cleanup_idx", "expires_at", 
-            postgresql_where=text("consumed_at IS NULL"))
+            postgresql_where=text("consumed_at IS NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -111,7 +111,7 @@ class PasswordResetToken(Base):
         Index("password_reset_tokens_user_idx", "user_id", 
             postgresql_where=text("consumed_at IS NULL")),
         Index("password_reset_tokens_cleanup_idx", "expires_at",
-            postgresql_where=text("consumed_at IS NULL"))
+            postgresql_where=text("consumed_at IS NULL")),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True,

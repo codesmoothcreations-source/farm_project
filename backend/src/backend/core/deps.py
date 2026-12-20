@@ -75,7 +75,7 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 currentUser = Annotated[User, Depends(get_current_user)]
 
 # role guid factories
-def require_roles(*roles, UserRole):
+def require_roles(*roles: UserRole):
     async def _checker(user: currentUser) -> User:
         if user.role not in roles:
             raise ForbiddenError(

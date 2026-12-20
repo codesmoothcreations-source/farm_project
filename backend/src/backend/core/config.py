@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     ENV: str = 'development'
     DEBUG: bool = True
     API_V1_PREFIX: str = '/api/v1'
-
+    
     # Database url
     DATABASE_URL: PostgresDsn = 'postgresql+asyncpg://postgres:postgres@localhost:5432/farm_project'
 

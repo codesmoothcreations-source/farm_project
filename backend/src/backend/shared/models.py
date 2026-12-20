@@ -36,8 +36,8 @@ class Crop(Base):
         Index(
             "crops_category_active_idx",
             "category",
-            postgresql_where = text("is_active = True")
-        )
+            postgresql_where = text("is_active = True"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=True)
