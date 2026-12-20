@@ -148,13 +148,14 @@ class PayoutStatus(str, Enum):
 class NotificationChannel(str, Enum):
     IN_APP:str = "in_app"
     EMAIL:str = "email"
+    SMS: str = "sms"
     PUSH:str = "push"                   # ?
 
 
 # OTP
 class OtpPurpose(str, Enum):
     VERIFY_EMAIL:str = "verify_email"
-    VERIFY_PHONE:str = "Verify_phone"       # ?
+    VERIFY_PHONE:str = "verify_phone"       # ?
     TWO_FACTOR:str = "two_factor"
 
 
@@ -165,3 +166,41 @@ class LivestreamStatus(str, Enum):
     ENDED:str = "ended"
     CANCELLED:str = "cancelled"
     FAILED:str = "failed"
+
+
+class TransporterAvailability(str, Enum):
+    AVAILABLE: str = "available"
+    BUSY: str = "busy"
+    OFFLINE: str = "offline"
+
+
+# Shipment lifecycle
+class ShipmentStatus(str, Enum):
+    AWAITING_TRANSPORTER: str = "awaiting_transporter"
+    TRANSPORTER_ASSIGNED: str = "transporter_assigned"
+    PICKED_UP: str = "picked_up"
+    IN_TRANSIT: str = "in_transit"
+    DELIVERED: str = "delivered"
+    BUYER_CONFIRMED: str = "buyer_confirmed"
+    COMPLETED: str = "completed"
+    DISPUTED: str = "disputed"
+    CANCELLED: str = "cancelled"
+
+
+# Handoff code type
+class HandoffCodeType(str, Enum):
+    PICKUP: str = "pickup"
+    DELIVERY: str = "delivery"
+
+
+# money payee types
+class PayeeType(str, Enum):
+    FARMER: str = "farmer"
+    TRANSPORTER: str = "transporter"
+
+
+# money statement status
+class StatementStatus(str, Enum):
+    DRAFT: str = "draft"
+    FINAL: str = "final"
+    PAID: str = "paid"

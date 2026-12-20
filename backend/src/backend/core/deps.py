@@ -8,11 +8,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .database import AsyncSessionLocal
-from .enums import UserRole, UserStatus
-from .exceptions import AuthError, ForbiddenError
-from .security import decode_access_token
-from ..shared.models import User
+from backend.core.database import AsyncSessionLocal
+from  backend.core.enums import UserRole, UserStatus
+from backend.core.exceptions import AuthError, ForbiddenError
+from backend.core.security import decode_access_token
+from backend.shared.models import User
 
  
 # def get_db():
@@ -75,7 +75,7 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 currentUser = Annotated[User, Depends(get_current_user)]
 
 # role guid factories
-def require_roles(*roles, UserRole):
+def require_roles(*roles: UserRole):
     async def _checker(user: currentUser) -> User:
         if user.role not in roles:
             raise ForbiddenError(

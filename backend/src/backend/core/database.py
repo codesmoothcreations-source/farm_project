@@ -17,7 +17,7 @@ engine = create_async_engine(
     # str(settings.DATABASE_URL if settings.DEBUG else 'test_url_lite'), 
     str(settings.DATABASE_URL), 
     echo = settings.DEBUG,
-    pool_per_ping = True,
+    pool_pre_ping = True,
     pool_size = 10,
     max_overflow = 20,
 )

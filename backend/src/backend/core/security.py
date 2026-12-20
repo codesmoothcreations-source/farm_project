@@ -43,7 +43,7 @@ async def verify_password(password: str, hashed_password: str) -> bool:
 
 
 # JWT (create: Access Tokens, Decode Tokens)
-def create_access_tokens(*, user_id: str, role: str, tokens_version: int) -> str:
+def create_access_token(*, user_id: str, role: str, tokens_version: int) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub" : user_id,
@@ -70,7 +70,7 @@ def decode_access_token(token: str) -> dict[str, any]:
 
 
 # refresh tokens: password_reset / otp_code
-def generate_secure_tokens(nbytes: int = 32) -> str:
+def generate_secure_token(nbytes: int = 32) -> str:
     """URL-safe random token - gose to the client, never stored raw."""
     return secrets.token_urlsafe(nbytes)
 
