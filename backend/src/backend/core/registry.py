@@ -20,4 +20,12 @@ from backend.farmers.models import FarmerProfile, Farm  # noqa: F401
 from backend.buyers.models import BuyerProfile, SavedListing  # noqa: F401
 from backend.transporters.models import TransporterProfile  # noqa: F401
 
-from backend.listings.models import Listing, ListingImage
+# Livestreaming, enquiry models
+from backend.listings.models import Listing, ListingImage   # noqa: F401
+from backend.enquiries.models import Enquiry, EnquiryMessage    # noqa: F401
+from backend.livestreams.models import (    # noqa: F401
+    Livestream,
+    LivestreamComment,
+    LivestreamRecording,
+    LivestreamViewerSession,
+)
