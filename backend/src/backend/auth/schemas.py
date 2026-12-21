@@ -13,7 +13,7 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=100)
     role: UserRole
     preferred_lang: str = "en"
-    region_id:  int | None = None
+    region_id:  int | None = Field(default=None, ge=1)
 
     @field_validator("email")
     @classmethod

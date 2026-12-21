@@ -2,18 +2,20 @@
 # Import every sqlalchemy model here.
 # Keep this file simple no logic
 
-from backend.shared.models import (
-    User,
-    Crop,
-    Region,
-)
-from  backend.users.models import (
-    UserPhone   # noqa: F401
+from backend.shared.models import (     # noqa: F401
+    User,   
+    Crop,   
+    Region, 
 )
 
-from backend.auth.models import (
+from backend.auth.models import (   # noqa: F401
     UserCredential,
-    OtpCode,
+    OTPCode,
     PasswordResetToken,
     RefreshToken,
 )
+
+from  backend.users.models import UserPhone   # noqa: F401
+from backend.farmers.models import FarmerProfile, Farm  # noqa: F401
+from backend.buyers.models import BuyerProfile  # noqa: F401
+from backend.transporters.models import TransporterProfile  # noqa: F401

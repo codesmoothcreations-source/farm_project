@@ -30,7 +30,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         try:
             yield session
         except Exception:
-            await session.rollback
+            await session.rollback()
             raise
 
 
@@ -72,11 +72,11 @@ async def get_current_user(
 
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
-currentUser = Annotated[User, Depends(get_current_user)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 # role guid factories
 def require_roles(*roles: UserRole):
-    async def _checker(user: currentUser) -> User:
+    async def _checker(user: CurrentUser) -> User:
         if user.role not in roles:
             raise ForbiddenError(
                 f"Requies role: {','.join(r.value for r in roles)}"
@@ -89,3 +89,7 @@ require_admin = require_roles(UserRole.ADMIN)
 require_farmer = require_roles(UserRole.FARMER)
 require_buyer = require_roles(UserRole.BUYER)
 require_transporter = require_roles(UserRole.TRANSPORTER)
+
+CurrentFarmer = Annotated[User, Depends(require_farmer)]
+CurrentBuyer = Annotated[User, Depends(require_buyer)]
+CurrentTransporter = Annotated[User, Depends(require_transporter)]

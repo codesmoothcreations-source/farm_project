@@ -58,7 +58,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _app_error_handler(_: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
             status_code = exc.status_code,
-            constent = {
+            content = {
                 "error":{
                     "code" : exc.code, 
                     "message" : exc.message

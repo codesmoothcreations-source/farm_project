@@ -10,6 +10,7 @@ Responsibilities:
     - Lifespan: sanity-check DB connectivity on startup
 """
 
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -18,11 +19,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from backend.auth.router import router as auth_router
 from .core.config import settings
 from backend.core.database import engine
 from backend.core.exceptions import register_exception_handlers
 
+from backend.auth.router import router as auth_router
+from backend.users.router import router as users_router
+from backend.farmers.router import router as farmers_router
+from backend.buyers.router import router as buyers_router
+from backend.transporters.router import router as transporters_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -78,8 +83,10 @@ def create_app() -> FastAPI:
 
     # Add more routers here as features land:
     app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
-    # app.include_router(users_router,   prefix=settings.API_V1_PREFIX)
-    # app.include_router(farmers_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(users_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(farmers_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(buyers_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(transporters_router, prefix=settings.API_V1_PREFIX)
 
 
     @app.get("/health", tags=["meta"])

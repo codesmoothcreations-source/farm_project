@@ -54,8 +54,8 @@ from backend.core.security import (
     sha256_hex,
     verify_password,
 )
-from backend.shared.models import User
-
+from backend.core.exceptions import ValidationError   # add to the existing exceptions import
+from backend.shared.models import Region, User        # add Region
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -77,12 +77,20 @@ _PASSWORD_RESET_EXPIRE_MINUTES = 30
 
 async def register_user(db: AsyncSession, payload: RegisterRequest) -> User:
     """Create a new user + credential + initial verify-email OTP."""
-    # 1. Fast-path email check (still useful — avoids wasted hashing).
     existing = await db.execute(
         select(User).where(func.lower(User.email) == payload.email)
     )
     if existing.scalar_one_or_none() is not None:
         raise ConflictError("Email already registered")
+
+    # 1b. NEW — validate region_id if the client supplied one.
+    #     Prevents FK violation from becoming a 500.
+    if payload.region_id is not None:
+        region = await db.execute(
+            select(Region).where(Region.id == payload.region_id)
+        )
+        if region.scalar_one_or_none() is None:
+            raise ValidationError(f"Region {payload.region_id} does not exist")
 
     # 2. Hash the password.
     pw_hash = await hash_password(payload.password)
