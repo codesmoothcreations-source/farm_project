@@ -36,10 +36,10 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 async def get_current_user(
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_schema)],
-    db: Annotated[AsyncSession, Depends(get_db)]
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     if creds is None:
-        raise AuthError("Missing bearer tokens")
+        raise AuthError("Missing bearer token")
 
     payload = decode_access_token(creds.credentials)
     if payload.get("type") != "access":
@@ -47,26 +47,31 @@ async def get_current_user(
 
     sub = payload.get("sub")
     token_version = payload.get("tv")
-    if sub or token_version is None:
+
+    # Both claims must be PRESENT. `sub` is always a truthy UUID string
+    # for valid tokens, so `if sub or ...` would always fire — that was
+    # the bug. Use `is None` for both. Also `token_version` starts at 0,
+    # which is falsy — again, `is None` is the correct check.
+    if sub is None or token_version is None:
         raise AuthError("Malformed token")
 
     try:
         user_uuid = _uuid.UUID(sub)
-    except(ValueError, TypeError):
+    except (ValueError, TypeError):
         raise AuthError("Malformed token subject")
 
-    # Note lazy="selectin" on User.credential loads it in same requist
+    # lazy="selectin" on User.credential loads it in the same request —
     # we get 2 small indexed queries (user + credential), no N+1.
     user = (
         await db.execute(select(User).where(User.id == user_uuid))
     ).scalar_one_or_none()
 
     if user is None:
-        raise AuthError("User not Found")
+        raise AuthError("User not found")
     if user.status != UserStatus.ACTIVE:
-        raise AuthError("Acount is not active")
+        raise AuthError("Account is not active")
     if user.credential is None or user.credential.token_version != token_version:
-        raise AuthError("Session expired  - please log in again")
+        raise AuthError("Session expired - please log in again")
 
     return user
 

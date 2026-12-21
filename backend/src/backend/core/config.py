@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     # Cross
     ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
+    # CLOUDINARY
+    CLOUDINARY_CLOUD_NAME: str
+    CLOUDINARY_API_KEY: str
+    CLOUDINARY_API_SECRET: str
+
     @property
     def is_product(self) -> bool:
         return self.ENV == 'productions'

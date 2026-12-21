@@ -82,7 +82,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
         )
     except jwt.ExpiredSignatureError:
         raise AuthError("Token expired")
-    except jwt.InvalidTokenError:
+    except jwt.PyJWTError:
         raise AuthError("Invalid token")
 
 
