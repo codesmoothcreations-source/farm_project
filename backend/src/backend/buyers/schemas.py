@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.core.enums import BuyerType
+from backend.listings.schemas import ListingSummaryResponse
 
 
 class BuyerProfileCreate(BaseModel):
@@ -35,3 +36,18 @@ class DeliveryAddressUpdate(BaseModel):
     delivery_address: str = Field(min_length=1, max_length=500)
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
+
+
+class SavedListingResponse(BaseModel):
+    listing_id: uuid.UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SavedListingDetailResponse(BaseModel):
+    listing_id: uuid.UUID
+    created_at: datetime
+    listing: ListingSummaryResponse
+
+    model_config = ConfigDict(from_attributes=True)

@@ -17,5 +17,7 @@ from backend.auth.models import (   # noqa: F401
 
 from  backend.users.models import UserPhone   # noqa: F401
 from backend.farmers.models import FarmerProfile, Farm  # noqa: F401
-from backend.buyers.models import BuyerProfile  # noqa: F401
+from backend.buyers.models import BuyerProfile, SavedListing  # noqa: F401
 from backend.transporters.models import TransporterProfile  # noqa: F401
+
+from backend.listings.models import Listing, ListingImage

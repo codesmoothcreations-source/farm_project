@@ -12,7 +12,9 @@ from backend.buyers.schemas import (
     DeliveryAddressUpdate,
 )
 from backend.core.exceptions import ConflictError, NotFoundError
-
+from backend.core.enums import ListingStatus
+from backend.listings.models import Listing
+from backend.buyers.models import BuyerProfile, SavedListing
 
 async def get_profile(db: AsyncSession, user_id: uuid.UUID) -> BuyerProfile:
     result = await db.execute(
@@ -65,3 +67,70 @@ async def update_delivery_address(
     await db.commit()
     await db.refresh(profile)
     return profile
+
+
+async def save_listing(
+    db: AsyncSession, user_id: uuid.UUID, listing_id: uuid.UUID
+) -> SavedListing:
+    """Idempotent save. 404 if listing missing or inactive."""
+    listing = (
+        await db.execute(
+            select(Listing).where(
+                Listing.id == listing_id,
+                Listing.status == ListingStatus.ACTIVE,
+            )
+        )
+    ).scalar_one_or_none()
+    if listing is None:
+        raise NotFoundError("Listing not found")
+
+    existing = (
+        await db.execute(
+            select(SavedListing).where(
+                SavedListing.user_id == user_id,
+                SavedListing.listing_id == listing_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing  # idempotent — no error on re-save
+
+    row = SavedListing(user_id=user_id, listing_id=listing_id)
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def unsave_listing(
+    db: AsyncSession, user_id: uuid.UUID, listing_id: uuid.UUID
+) -> None:
+    """Idempotent — silent if not saved."""
+    row = (
+        await db.execute(
+            select(SavedListing).where(
+                SavedListing.user_id == user_id,
+                SavedListing.listing_id == listing_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return
+    await db.delete(row)
+    await db.commit()
+
+
+async def list_saved_listings(
+    db: AsyncSession, user_id: uuid.UUID
+) -> list[tuple[SavedListing, Listing]]:
+    """Return (saved_row, listing) pairs, newest first, active listings only."""
+    result = await db.execute(
+        select(SavedListing, Listing)
+        .join(Listing, SavedListing.listing_id == Listing.id)
+        .where(
+            SavedListing.user_id == user_id,
+            Listing.status == ListingStatus.ACTIVE,
+        )
+        .order_by(SavedListing.created_at.desc())
+    )
+    return [(row[0], row[1]) for row in result.all()]

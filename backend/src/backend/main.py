@@ -26,7 +26,11 @@ from backend.core.exceptions import register_exception_handlers
 from backend.auth.router import router as auth_router
 from backend.users.router import router as users_router
 from backend.farmers.router import router as farmers_router
-from backend.buyers.router import router as buyers_router
+from backend.buyers.router import (
+    router as buyers_router,
+    saved_router as saved_listings_router
+)
+from backend.listings.router import router as listings_router
 from backend.transporters.router import router as transporters_router
 
 @asynccontextmanager
@@ -86,12 +90,14 @@ def create_app() -> FastAPI:
     app.include_router(users_router, prefix=settings.API_V1_PREFIX)
     app.include_router(farmers_router, prefix=settings.API_V1_PREFIX)
     app.include_router(buyers_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(listings_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(saved_listings_router, prefix=settings.API_V1_PREFIX)
     app.include_router(transporters_router, prefix=settings.API_V1_PREFIX)
 
 
     @app.get("/health", tags=["meta"])
     async def health() -> dict[str, str]:
-        return {"status" : "od", "env" : settings.ENV}
+        return {"status" : "ok", "env" : settings.ENV}
 
 
     @app.get("/", tags=["meta"])
