@@ -10,6 +10,7 @@ from backend.core.enums import MomoNetwork, PhoneType, UserRole, UserStatus
 
 
 _PHONE_RE = re.compile(r"^\+[1-9][0-9]{7,14}$")
+_GH_LOCAL_ZERO_RE = re.compile(r"^\+2330")  # +233 followed by 0 — illegal in E.164
 
 
 class PhoneCreate(BaseModel):
@@ -24,6 +25,11 @@ class PhoneCreate(BaseModel):
         v = v.strip()
         if not _PHONE_RE.match(v):
             raise ValueError("Phone must be E.164 format (e.g. +233241234567)")
+        if _GH_LOCAL_ZERO_RE.match(v):
+            raise ValueError(
+                "Ghana numbers in E.164 must not have a leading 0 after +233 "
+                "(e.g. +233241234567, not +2330241234567)"
+            )
         return v
 
     @model_validator(mode="after")
