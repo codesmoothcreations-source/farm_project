@@ -29,3 +29,11 @@ from backend.livestreams.models import (    # noqa: F401
     LivestreamRecording,
     LivestreamViewerSession,
 )
+# ADD these imports:
+from backend.orders.models import Order, OrderStatusHistory  # noqa: F401
+from backend.shipments.models import (      # noqa: F401
+    Shipment,
+    ShipmentItem,
+    ShipmentStatusHistory,
+    ShipmentHandoffCode,
+)

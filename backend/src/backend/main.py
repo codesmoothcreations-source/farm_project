@@ -35,6 +35,8 @@ from backend.transporters.router import router as transporters_router
 from backend.enquiries.router import router as enquiries_router
 from backend.livestreams.router import router as livestreams_router
 from backend.livestreams.webhooks import webhook_router
+from backend.orders.router import router as orders_router
+from backend.shipments.router import router as shipments_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -100,6 +102,8 @@ def create_app() -> FastAPI:
     app.include_router(livestreams_router, prefix=settings.API_V1_PREFIX)
     # NOTE: webhooks get NO api prefix — Cloudinary hits the exact URL
     app.include_router(webhook_router)
+    app.include_router(orders_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(shipments_router, prefix=settings.API_V1_PREFIX)
 
 
     @app.get("/health", tags=["meta"])
