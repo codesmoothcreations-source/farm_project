@@ -6,10 +6,10 @@ Responsibilities:
     - Attach CORS middleware (reads ALLOWED_ORIGINS from settings)
     - Attach exception handlers (AppError → consistent JSON error shape)
     - Mount all feature routers under API_V1_PREFIX
-    - Expose a /health endpoint for monitoring / readiness probes
+    - Mount third-party webhook routers WITHOUT a prefix
+    - Expose /health for monitoring / readiness probes
     - Lifespan: sanity-check DB connectivity on startup
 """
-
 
 from __future__ import annotations
 
@@ -19,52 +19,66 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from .core.config import settings
+from backend.core.config import settings
 from backend.core.database import engine
 from backend.core.exceptions import register_exception_handlers
 
+# Feature routers — all under API_V1_PREFIX
 from backend.auth.router import router as auth_router
 from backend.users.router import router as users_router
 from backend.farmers.router import router as farmers_router
 from backend.buyers.router import (
     router as buyers_router,
-    saved_router as saved_listings_router
+    saved_router as saved_listings_router,
 )
 from backend.listings.router import router as listings_router
 from backend.transporters.router import router as transporters_router
 from backend.enquiries.router import router as enquiries_router
 from backend.livestreams.router import router as livestreams_router
-from backend.livestreams.webhooks import webhook_router
 from backend.orders.router import router as orders_router
 from backend.shipments.router import router as shipments_router
+from backend.payments.router import (
+    payouts_router as payouts_router,
+    router as payments_router,
+)
+
+# Webhook routers — NO api prefix (third parties POST to the exact URL)
+# Both modules export the name `webhook_router`, so alias them here.
+from backend.livestreams.webhooks import (
+    webhook_router as cloudinary_webhook_router,
+)
+from backend.payments.webhooks import (
+    webhook_router as paystack_webhook_router,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    startup + shutdown hooks.
+    """Startup + shutdown hooks.
 
-    startup: verufy if the database is reachable. Fail fast if not -- 
-    better to crush on boot than: server broken request.
+    Startup: verify the database is reachable. Fail fast (log loudly)
+    rather than serving broken requests if Postgres is down. Note we
+    still let the app boot — in production you may want to raise here
+    so uvicorn restarts.
     """
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
-        print(f"[startup] DB OK -- {settings.ENV}")
-        pass
+        print(f"[startup] DB OK — {settings.ENV}")
     except Exception as exc:
-        # Don't kill the app on startup if the DB is breafly unavailable -- 
-        # Just log. In production you may want to fail fast instead
+        # Don't kill the app on startup if the DB is briefly unavailable —
+        # just log. In production you may want to fail fast instead.
         print(f"[startup] DB check failed: {exc}")
 
-    yield # app serves traffic here
+    yield  # app serves traffic here
 
-    # shutdown: dispose the async engin cleanly
+    # Shutdown: dispose the async engine cleanly
     await engine.dispose()
     print("[shutdown] engine disposed")
 
 
 def create_app() -> FastAPI:
-    """Build and configure the Fastapi application."""
+    """Build and configure the FastAPI application."""
     app = FastAPI(
         title=settings.APP_NAME,
         debug=settings.DEBUG,
@@ -74,23 +88,21 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-
     # CORS
     app.add_middleware(
         CORSMiddleware,
-        # Change this to use a list from our env file
         allow_origins=settings.ALLOWED_ORIGINS,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-
-    # register the exception next befor routes
+    # Register exception handlers BEFORE routes.
     register_exception_handlers(app)
 
-
-    # Add more routers here as features land:
+    # ------------------------------------------------------------------
+    # API routers — all under API_V1_PREFIX
+    # ------------------------------------------------------------------
     app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
     app.include_router(users_router, prefix=settings.API_V1_PREFIX)
     app.include_router(farmers_router, prefix=settings.API_V1_PREFIX)
@@ -100,27 +112,35 @@ def create_app() -> FastAPI:
     app.include_router(transporters_router, prefix=settings.API_V1_PREFIX)
     app.include_router(enquiries_router, prefix=settings.API_V1_PREFIX)
     app.include_router(livestreams_router, prefix=settings.API_V1_PREFIX)
-    # NOTE: webhooks get NO api prefix — Cloudinary hits the exact URL
-    app.include_router(webhook_router)
     app.include_router(orders_router, prefix=settings.API_V1_PREFIX)
     app.include_router(shipments_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(payments_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(payouts_router, prefix=settings.API_V1_PREFIX)
 
+    # ------------------------------------------------------------------
+    # Webhook routers — NO api prefix.
+    # Cloudinary → /webhooks/cloudinary
+    # Paystack   → /webhooks/paystack
+    # Both live under /webhooks but have distinct sub-paths, so no
+    # collision. FastAPI merges routers with the same prefix fine.
+    # ------------------------------------------------------------------
+    app.include_router(cloudinary_webhook_router)
+    app.include_router(paystack_webhook_router)
 
     @app.get("/health", tags=["meta"])
     async def health() -> dict[str, str]:
-        return {"status" : "ok", "env" : settings.ENV}
-
+        return {"status": "ok", "env": settings.ENV}
 
     @app.get("/", tags=["meta"])
     async def root() -> dict[str, str]:
         return {
-            "name" : settings.APP_NAME,
-            "docs" : '/docs'if settings.DEBUG else "disabled",
-            "api" : settings.API_V1_PREFIX,
+            "name": settings.APP_NAME,
+            "docs": "/docs" if settings.DEBUG else "disabled",
+            "api": settings.API_V1_PREFIX,
         }
 
-
     return app
+
 
 # The importable ASGI object. uvicorn / gunicorn reference this.
 app = create_app()

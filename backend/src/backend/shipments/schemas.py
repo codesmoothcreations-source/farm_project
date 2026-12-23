@@ -45,6 +45,7 @@ class ShipmentSummaryResponse(BaseModel):
     eta_minutes: int | None
     status: ShipmentStatus
     accepted_at: datetime | None
+    delivered_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -52,6 +53,16 @@ class ShipmentSummaryResponse(BaseModel):
 
 
 class ShipmentDetailResponse(ShipmentSummaryResponse):
+    # Handoff proof — who + when for dispute evidence.
+    pickup_confirmed_at: datetime | None = None
+    pickup_confirmed_by: uuid.UUID | None = None
+    delivery_confirmed_at: datetime | None = None
+    delivery_confirmed_by: uuid.UUID | None = None
+
+    # Dispute fields.
+    dispute_opened_at: datetime | None = None
+    dispute_reason: str | None = None
+
     items: list[ShipmentItemResponse] = Field(default_factory=list)
     cancelled_reason: str | None = None
 
@@ -81,19 +92,22 @@ class GigFeedResponse(BaseModel):
 
 
 class ShipmentStatusUpdate(BaseModel):
+    """Transporter self-transitions. Phase 6: `picked_up` is no longer
+    self-reportable — farmer scans pickup handoff code to flip that state.
+    Allowed here: `in_transit`, `delivered`."""
+
     status: ShipmentStatus
 
     @field_validator("status")
     @classmethod
     def _validate_transition_target(cls, v: ShipmentStatus) -> ShipmentStatus:
         allowed = {
-            ShipmentStatus.PICKED_UP,
             ShipmentStatus.IN_TRANSIT,
             ShipmentStatus.DELIVERED,
         }
         if v not in allowed:
             raise ValueError(
-                "status must be one of: picked_up, in_transit, delivered"
+                "status must be one of: in_transit, delivered"
             )
         return v
 
@@ -107,3 +121,27 @@ class ShipmentListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: handoff codes + dispute
+# ---------------------------------------------------------------------------
+
+class HandoffCodeResponse(BaseModel):
+    """Response from /handoff/{code_type}/generate — 6-digit + QR payload."""
+
+    code: str
+    expires_at: datetime
+    qr_payload: str
+
+
+class HandoffConfirmRequest(BaseModel):
+    """Farmer (pickup) or buyer (delivery) posts the 6-digit code here."""
+
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class DisputeRequest(BaseModel):
+    """Buyer opens a dispute on a delivered shipment (within 24h window)."""
+
+    reason: str = Field(min_length=5, max_length=500)

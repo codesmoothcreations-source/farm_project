@@ -139,7 +139,7 @@
 - `shipments/router.py` — `GET /shipments`, `GET /shipments/gigs`, `POST /shipments/{id}/accept`, `PATCH /shipments/{id}/status`, `PATCH /shipments/{id}/eta`
 
 ---
-<!-- with payment i think we are to decide on that for ux we make one payment to buyer and we just divid it to the farmer and trasporter -->
+
 ## 💰 Phase 6 — Money (Paystack escrow)
 
 ### Step 14: Payments (buyer → platform)

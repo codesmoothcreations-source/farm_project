@@ -40,6 +40,9 @@ class OrderSummaryResponse(BaseModel):
     platform_fee_pesewas: int
     total_pesewas: int
     status: OrderStatus
+    # Phase 6: paid_at exposed so the client can render "Pay Now" vs
+    # "Paid" state without an extra call to /payments/me.
+    paid_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
     accepted_at: datetime | None

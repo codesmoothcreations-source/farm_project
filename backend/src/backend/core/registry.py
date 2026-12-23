@@ -1,39 +1,61 @@
-# imports EVERY models.py
-# Import every sqlalchemy model here.
-# Keep this file simple no logic
+"""
+Import every SQLAlchemy model here so Alembic's autogenerate sees the
+full metadata. Keep this file free of logic — imports only.
 
-from backend.shared.models import (     # noqa: F401
-    User,   
-    Crop,   
-    Region, 
+Import order: logical groups (shared → auth → profiles → supply →
+commerce → payments → messaging → streaming). Order doesn't matter for
+Alembic but readability helps when scanning for "is X imported?".
+"""
+
+# Shared / reference
+from backend.shared.models import (  # noqa: F401
+    Crop,
+    Region,
+    User,
 )
 
-from backend.auth.models import (   # noqa: F401
-    UserCredential,
+# Auth
+from backend.auth.models import (  # noqa: F401
     OTPCode,
     PasswordResetToken,
     RefreshToken,
+    UserCredential,
 )
 
-from  backend.users.models import UserPhone   # noqa: F401
-from backend.farmers.models import FarmerProfile, Farm  # noqa: F401
+# Users — phones
+from backend.users.models import UserPhone  # noqa: F401
+
+# Role profiles
+from backend.farmers.models import Farm, FarmerProfile  # noqa: F401
 from backend.buyers.models import BuyerProfile, SavedListing  # noqa: F401
 from backend.transporters.models import TransporterProfile  # noqa: F401
 
-# Livestreaming, enquiry models
-from backend.listings.models import Listing, ListingImage   # noqa: F401
-from backend.enquiries.models import Enquiry, EnquiryMessage    # noqa: F401
-from backend.livestreams.models import (    # noqa: F401
+# Supply — listings
+from backend.listings.models import Listing, ListingImage  # noqa: F401
+
+# Commerce — orders + shipments (Phase 5)
+from backend.orders.models import Order, OrderStatusHistory  # noqa: F401
+from backend.shipments.models import (  # noqa: F401
+    Shipment,
+    ShipmentHandoffCode,
+    ShipmentItem,
+    ShipmentStatusHistory,
+)
+
+# Payments — Phase 6
+from backend.payments.models import (  # noqa: F401
+    Payment,
+    Payout,
+    WebhookEvent,
+)
+
+# Messaging — enquiries
+from backend.enquiries.models import Enquiry, EnquiryMessage  # noqa: F401
+
+# Streaming — livestreams
+from backend.livestreams.models import (  # noqa: F401
     Livestream,
     LivestreamComment,
     LivestreamRecording,
     LivestreamViewerSession,
-)
-# ADD these imports:
-from backend.orders.models import Order, OrderStatusHistory  # noqa: F401
-from backend.shipments.models import (      # noqa: F401
-    Shipment,
-    ShipmentItem,
-    ShipmentStatusHistory,
-    ShipmentHandoffCode,
 )

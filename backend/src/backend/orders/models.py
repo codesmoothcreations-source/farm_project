@@ -95,6 +95,13 @@ class Order(Base):
         nullable=False,
         server_default=text("'pending'"),
     )
+
+    # Phase 6: paid_at is the payment gate — set by the charge.success
+    # webhook. Order.status remains the delivery lifecycle. Gig feed and
+    # accept_gig both filter/gate on paid_at IS NOT NULL.
+    paid_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     accepted_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

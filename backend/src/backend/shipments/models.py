@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     TIMESTAMP,
     Text,
     func,
@@ -143,13 +144,19 @@ class Shipment(Base):
         TIMESTAMP(timezone=True), nullable=True
     )
 
-    # Phase 5: pickup_confirmed_* / delivery_confirmed_* columns exist for
-    # Phase 6 handoff — unused here.
+    # Phase 6 handoff semantics:
+    #   pickup_confirmed_*   ← farmer scanned pickup QR ("I took the goods")
+    #   delivered_at         ← transporter self-reported delivery (24h timer)
+    #   delivery_confirmed_* ← buyer scanned delivery QR (or system auto-confirm)
+    # Escrow releases on buyer_confirmed, never on delivered_at alone.
     pickup_confirmed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
     pickup_confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
     )
     delivery_confirmed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
@@ -157,6 +164,12 @@ class Shipment(Base):
     delivery_confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
+
+    # Dispute fields — buyer opens within 24h of delivered_at.
+    dispute_opened_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     cancelled_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -256,9 +269,11 @@ class ShipmentStatusHistory(Base):
 
 
 class ShipmentHandoffCode(Base):
-    """Phase 5: model exists for schema parity with SCHEMA v3.
+    """QR / 6-digit proof for pickup + delivery.
 
-    Handoff generation/consumption logic is Phase 6 (escrow release trigger).
+    Single-use, 5-min expiry, SHA-256 hash stored, `attempts` caps brute
+    force. Consumed atomically inside the transition that flips the
+    shipment state.
     """
 
     __tablename__ = "shipment_handoff_codes"
@@ -304,4 +319,8 @@ class ShipmentHandoffCode(Base):
     )
     generated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Phase 6: brute-force limiter — max 5 attempts per active code.
+    attempts: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default=text("0")
     )

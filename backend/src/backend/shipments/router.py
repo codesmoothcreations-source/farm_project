@@ -2,21 +2,26 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.deps import (
+    CurrentBuyer,
+    CurrentFarmer,
     CurrentTransporter,
     CurrentUser,
     get_db,
 )
-from backend.core.enums import ShipmentStatus, UserRole
+from backend.core.enums import HandoffCodeType, ShipmentStatus, UserRole
 from backend.core.exceptions import ForbiddenError
 from backend.shipments import service
 from backend.shipments.schemas import (
+    DisputeRequest,
     ETAUpdate,
     GigFeedItem,
     GigFeedResponse,
+    HandoffCodeResponse,
+    HandoffConfirmRequest,
     ShipmentDetailResponse,
     ShipmentListResponse,
     ShipmentStatusUpdate,
@@ -167,6 +172,79 @@ async def update_eta(
 ) -> ShipmentSummaryResponse:
     shipment = await service.update_eta(db, user.id, shipment_id, payload)
     return ShipmentSummaryResponse.model_validate(shipment)
+
+
+# ---------------------------------------------------------------------------
+# Handoff codes — generate (transporter) + confirm (farmer / buyer)
+#
+# Order matters: specific routes (/pickup/confirm, /delivery/confirm) are
+# declared before the parameterized /{code_type}/generate so they never
+# collide with the enum capture.
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/{shipment_id}/handoff/pickup/confirm",
+    response_model=ShipmentDetailResponse,
+)
+async def confirm_pickup(
+    shipment_id: uuid.UUID,
+    payload: HandoffConfirmRequest,
+    user: CurrentFarmer,
+    db: AsyncSession = Depends(get_db),
+) -> ShipmentDetailResponse:
+    await service.confirm_pickup(db, user.id, shipment_id, payload.code)
+    full = await service.get_shipment(db, shipment_id, user.id)
+    return ShipmentDetailResponse.model_validate(full)
+
+
+@router.post(
+    "/{shipment_id}/handoff/delivery/confirm",
+    response_model=ShipmentDetailResponse,
+)
+async def confirm_delivery(
+    shipment_id: uuid.UUID,
+    payload: HandoffConfirmRequest,
+    user: CurrentBuyer,
+    db: AsyncSession = Depends(get_db),
+) -> ShipmentDetailResponse:
+    await service.confirm_delivery(db, user.id, shipment_id, payload.code)
+    full = await service.get_shipment(db, shipment_id, user.id)
+    return ShipmentDetailResponse.model_validate(full)
+
+
+@router.post(
+    "/{shipment_id}/handoff/{code_type}/generate",
+    response_model=HandoffCodeResponse,
+)
+async def generate_handoff_code(
+    shipment_id: uuid.UUID,
+    code_type: HandoffCodeType,
+    user: CurrentTransporter,
+    db: AsyncSession = Depends(get_db),
+) -> HandoffCodeResponse:
+    result = await service.generate_handoff_code(
+        db, user.id, shipment_id, code_type
+    )
+    return HandoffCodeResponse(**result)
+
+
+# ---------------------------------------------------------------------------
+# Dispute (buyer, delivered state, 24h window)
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/{shipment_id}/dispute",
+    response_model=ShipmentDetailResponse,
+)
+async def open_dispute(
+    shipment_id: uuid.UUID,
+    payload: DisputeRequest,
+    user: CurrentBuyer,
+    db: AsyncSession = Depends(get_db),
+) -> ShipmentDetailResponse:
+    await service.open_dispute(db, user.id, shipment_id, payload.reason)
+    full = await service.get_shipment(db, shipment_id, user.id)
+    return ShipmentDetailResponse.model_validate(full)
 
 
 # ---------------------------------------------------------------------------

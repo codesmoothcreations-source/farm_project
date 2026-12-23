@@ -1,11 +1,14 @@
 """
-Orders service — checkout, reads, and status derivation from shipments.
+Orders service — checkout, reads, cancel, and status derivation.
 
 Checkout is a single transaction: order + N shipments + N shipment items +
 N stock decrements + status history. Any failure rolls back everything.
 
-Phase 5 note: `disputed` status exists in the enum but no transition is
-exposed here — Phase 6 adds the admin-mediated dispute flow.
+Phase 6:
+    - `paid_at` gate (NULL → unpaid, set by charge.success webhook)
+    - `cancel_order` rolls back stock for unpaid orders (buyer-only)
+    - `_derive_status`: BUYER_CONFIRMED → order DELIVERED, COMPLETED → order COMPLETED
+    - `completed_at` set on COMPLETED transition (all payouts paid), not DELIVERED
 """
 
 from __future__ import annotations
@@ -63,14 +66,30 @@ def _haversine_km(
 
 
 def _derive_status(shipments: list[Shipment]) -> OrderStatus:
-    statuses = [s.status for s in shipments]
-    if not statuses:
+    """Derive order status from its shipments.
+
+    Priority (highest first):
+        DISPUTED > all CANCELLED > all COMPLETED > any BUYER_CONFIRMED/COMPLETED
+        > any IN_TRANSIT/DELIVERED > any TRANSPORTER_ASSIGNED/PICKED_UP > PENDING
+
+    Phase 6 note: `DELIVERED` at shipment level means transporter self-reported
+    arrival, NOT buyer receipt. So order stays IN_TRANSIT until a shipment
+    reaches BUYER_CONFIRMED (buyer scan or 24h auto-confirm).
+    """
+    if not shipments:
         return OrderStatus.PENDING
+    statuses = [s.status for s in shipments]
+
     if ShipmentStatus.DISPUTED in statuses:
         return OrderStatus.DISPUTED
     if all(s == ShipmentStatus.CANCELLED for s in statuses):
         return OrderStatus.CANCELLED
-    if all(s == ShipmentStatus.DELIVERED for s in statuses):
+    if all(s == ShipmentStatus.COMPLETED for s in statuses):
+        return OrderStatus.COMPLETED
+    if any(
+        s in (ShipmentStatus.BUYER_CONFIRMED, ShipmentStatus.COMPLETED)
+        for s in statuses
+    ):
         return OrderStatus.DELIVERED
     if any(
         s in (ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELIVERED)
@@ -190,6 +209,8 @@ async def checkout(
         )
 
     # 8. Create the order (totals filled after shipment roll-up).
+    #    paid_at deliberately left NULL — set by charge.success webhook
+    #    once the buyer pays.
     order = Order(
         buyer_id=buyer_id,
         subtotal_pesewas=0,
@@ -404,10 +425,18 @@ async def derive_and_update_order_status(
         prev = order.status
         order.status = new_status
         now = datetime.now(timezone.utc)
+
+        # ACCEPTED: first timestamp we ever set — transporter took a gig.
         if new_status == OrderStatus.ACCEPTED and order.accepted_at is None:
             order.accepted_at = now
-        if new_status == OrderStatus.DELIVERED:
+
+        # Phase 6: completed_at is set on COMPLETED (all payouts paid),
+        # NOT on DELIVERED (buyer confirmed receipt). DELIVERED means
+        # goods are in the buyer's hands; COMPLETED means money has
+        # actually left the platform to farmer + transporter.
+        if new_status == OrderStatus.COMPLETED and order.completed_at is None:
             order.completed_at = now
+
         db.add(
             OrderStatusHistory(
                 order_id=order.id,
@@ -419,3 +448,83 @@ async def derive_and_update_order_status(
         )
     await db.flush()  # caller commits
     return new_status
+
+
+# ---------------------------------------------------------------------------
+# Cancel (unpaid orders — buyer-only)
+# ---------------------------------------------------------------------------
+
+async def cancel_order(
+    db: AsyncSession, buyer_id: uuid.UUID, order_id: uuid.UUID
+) -> Order:
+    """Cancel an unpaid order — rolls back stock. Buyer-only.
+
+    Payment gate: `paid_at IS NOT NULL` → cannot cancel (buyer must open a
+    dispute instead). Race-safe vs. charge.success webhook via atomic
+    `UPDATE ... WHERE paid_at IS NULL`.
+    """
+    order = (
+        await db.execute(
+            select(Order)
+            .options(
+                selectinload(Order.shipments).selectinload(Shipment.items)
+            )
+            .where(Order.id == order_id, Order.buyer_id == buyer_id)
+        )
+    ).scalar_one_or_none()
+    if order is None:
+        raise NotFoundError("Order not found")
+    if order.paid_at is not None:
+        raise ConflictError(
+            "Cannot cancel a paid order — open a dispute instead"
+        )
+    if order.status == OrderStatus.CANCELLED:
+        raise ConflictError("Order already cancelled")
+
+    # Atomic flip — protects against race with charge.success webhook.
+    # If the webhook set paid_at in the meantime, this UPDATE updates 0
+    # rows and we raise a clean ConflictError.
+    flip = await db.execute(
+        update(Order)
+        .where(
+            Order.id == order_id,
+            Order.paid_at.is_(None),
+            Order.status != OrderStatus.CANCELLED,
+        )
+        .values(
+            status=OrderStatus.CANCELLED,
+            cancelled_reason="Cancelled by buyer before payment",
+        )
+        .returning(Order.id)
+    )
+    if flip.scalar_one_or_none() is None:
+        raise ConflictError("Order state changed — cannot cancel")
+
+    # Roll back stock atomically — add back what this order took.
+    for shipment in order.shipments:
+        for item in shipment.items:
+            await db.execute(
+                update(Listing)
+                .where(Listing.id == item.listing_id)
+                .values(
+                    quantity_available=Listing.quantity_available + item.quantity
+                )
+            )
+
+    # Cancel shipments (ORM-tracked; flushed on commit).
+    for shipment in order.shipments:
+        shipment.status = ShipmentStatus.CANCELLED
+        shipment.cancelled_reason = "Order cancelled before payment"
+
+    db.add(
+        OrderStatusHistory(
+            order_id=order.id,
+            from_status=OrderStatus.PENDING,
+            to_status=OrderStatus.CANCELLED,
+            actor_id=buyer_id,
+            note="Buyer cancelled unpaid order — stock rolled back",
+        )
+    )
+
+    await db.commit()
+    return await get_order(db, order_id, buyer_id)

@@ -58,3 +58,13 @@ async def get_order(
 ) -> OrderDetailResponse:
     order = await service.get_order(db, order_id, user.id)
     return OrderDetailResponse.model_validate(order)
+
+
+@router.post("/{order_id}/cancel", response_model=OrderDetailResponse)
+async def cancel_order(
+    order_id: uuid.UUID,
+    user: CurrentBuyer,
+    db: AsyncSession = Depends(get_db),
+) -> OrderDetailResponse:
+    order = await service.cancel_order(db, user.id, order_id)
+    return OrderDetailResponse.model_validate(order)
