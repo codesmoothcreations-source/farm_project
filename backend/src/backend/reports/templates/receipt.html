@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FarmConnect Receipt — {{ receipt_number }}</title>
+<style>
+  @page { size: A4; margin: 18mm 15mm; }
+  body { font-family: Helvetica, Arial, sans-serif; color: #1a1a1a; font-size: 10.5pt; line-height: 1.4; margin: 0; }
+  .header { border-bottom: 2px solid #2c5f2d; padding-bottom: 10px; margin-bottom: 18px; }
+  .header h1 { margin: 0; color: #2c5f2d; font-size: 19pt; letter-spacing: 0.3px; }
+  .header .subtitle { color: #666; font-size: 10pt; margin-top: 2px; }
+  .meta { display: flex; justify-content: space-between; margin-bottom: 18px; }
+  .meta-left, .meta-right { flex: 1; }
+  .meta-right { text-align: right; }
+  .label { color: #666; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px; }
+  .value { font-size: 10.5pt; }
+  .receipt-number { font-size: 14pt; font-weight: bold; color: #2c5f2d; margin-bottom: 10px; }
+  .section { margin-bottom: 18px; }
+  .section-title { font-size: 9pt; text-transform: uppercase; color: #666; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 8px; }
+  .kv { width: 100%; }
+  .kv td { padding: 3px 0; font-size: 10pt; vertical-align: top; }
+  .kv td.k { color: #666; width: 140px; }
+  table.items { width: 100%; border-collapse: collapse; }
+  table.items th { text-align: left; font-size: 8.5pt; text-transform: uppercase; color: #666; border-bottom: 1px solid #ccc; padding: 6px 4px; }
+  table.items td { padding: 7px 4px; border-bottom: 1px solid #eee; font-size: 10pt; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.totals { margin-top: 10px; margin-left: auto; width: 52%; border-collapse: collapse; }
+  table.totals td { border: none; padding: 4px 0; font-size: 10pt; }
+  table.totals td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.totals tr.grand td { font-size: 12.5pt; font-weight: bold; border-top: 2px solid #2c5f2d; padding-top: 8px; color: #2c5f2d; }
+  .footer { margin-top: 30px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 9pt; color: #666; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>FarmConnect</h1>
+    <div class="subtitle">Payment Receipt</div>
+  </div>
+
+  <div class="meta">
+    <div class="meta-left">
+      <div class="label">Receipt number</div>
+      <div class="receipt-number">{{ receipt_number }}</div>
+      <div class="label">Issued</div>
+      <div class="value">{{ issued_at }}</div>
+    </div>
+    <div class="meta-right">
+      <div class="label">Billed to</div>
+      <div class="value"><strong>{{ buyer_name }}</strong></div>
+      <div class="value">{{ buyer_email }}</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Order</div>
+    <table class="kv">
+      <tr>
+        <td class="k">Order number</td>
+        <td>{{ order_number }}</td>
+      </tr>
+      {% if delivery_address %}
+      <tr>
+        <td class="k">Delivery address</td>
+        <td>{{ delivery_address }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Items</div>
+    <table class="items">
+      <thead>
+        <tr>
+          <th>Listing</th>
+          <th>Crop</th>
+          <th class="num">Quantity</th>
+          <th class="num">Unit price</th>
+          <th class="num">Line total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.listing_title }}</td>
+          <td>{{ item.crop_name }}</td>
+          <td class="num">{{ "%.2f"|format(item.quantity) }} {{ item.unit }}</td>
+          <td class="num">GHS {{ "%.2f"|format(item.unit_price_pesewas / 100) }}</td>
+          <td class="num">GHS {{ "%.2f"|format(item.line_total_pesewas / 100) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <table class="totals">
+    <tr>
+      <td>Subtotal</td>
+      <td class="num">GHS {{ "%.2f"|format(subtotal_pesewas / 100) }}</td>
+    </tr>
+    <tr>
+      <td>Delivery fee</td>
+      <td class="num">GHS {{ "%.2f"|format(delivery_fee_pesewas / 100) }}</td>
+    </tr>
+    <tr>
+      <td>Platform fee</td>
+      <td class="num">GHS {{ "%.2f"|format(platform_fee_pesewas / 100) }}</td>
+    </tr>
+    <tr class="grand">
+      <td>Total</td>
+      <td class="num">GHS {{ "%.2f"|format(total_pesewas / 100) }}</td>
+    </tr>
+  </table>
+
+  <div class="section" style="margin-top: 22px;">
+    <div class="section-title">Payment</div>
+    <table class="kv">
+      <tr>
+        <td class="k">Reference</td>
+        <td>{{ payment_reference }}</td>
+      </tr>
+      <tr>
+        <td class="k">Channel</td>
+        <td>{{ payment_channel }}</td>
+      </tr>
+      <tr>
+        <td class="k">Paid on</td>
+        <td>{{ payment_date }}</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="footer">
+    Thank you for using FarmConnect.<br>
+    Questions? Contact support@farmconnect.gh
+  </div>
+</body>
+</html>
