@@ -10,7 +10,7 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from backend.alembic.helpers.pg_enums import ensure_all_enums
+from backend.alembic.helpers.pg_enums import ensure_all_enums, drop_all_enums
 
 # revision identifiers, used by Alembic.
 revision: str = 'e5022f89b3d3'
@@ -175,10 +175,5 @@ def downgrade() -> None:
     op.drop_table('crops')
 
     # ── Drop enum types LAST — after tables that reference them ──────
-    op.execute("DROP TYPE momo_network")
-    op.execute("DROP TYPE phone_type")
-    op.execute("DROP TYPE otp_purpose")
-    op.execute("DROP TYPE crop_category")
-    op.execute("DROP TYPE user_status")
-    op.execute("DROP TYPE user_role")
+    drop_all_enums()
     # ### end Alembic commands ###

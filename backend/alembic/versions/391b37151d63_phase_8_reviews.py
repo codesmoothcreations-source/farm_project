@@ -1,7 +1,7 @@
 """phase 8 — reviews
 
-Revision ID: <Alembic-generated>
-Revises: <Alembic-generated>
+Revision ID: 391b37151d63
+Revises: a4e2c9d7f610
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import ENUM, UUID as PGUUID
 
 # revision identifiers, used by Alembic.
 revision: str = '391b37151d63'
-down_revision: Union[str, Sequence[str], None] = 'fa1dccbc1143'
+down_revision: Union[str, Sequence[str], None] = 'a4e2c9d7f610'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

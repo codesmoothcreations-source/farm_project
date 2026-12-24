@@ -1,7 +1,7 @@
 """phase 7 — receipts, payout statements
 
 Revision ID: 9f8e7d6c5b4a
-Revises: abc123def456
+Revises: bff8cdc43b7a
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID as PGUUID
 
 # revision identifiers, used by Alembic.
 revision: str = 'fa1dccbc1143'
-down_revision: Union[str, Sequence[str], None] = 'e7c025755302'
+down_revision: Union[str, Sequence[str], None] = 'bff8cdc43b7a'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
