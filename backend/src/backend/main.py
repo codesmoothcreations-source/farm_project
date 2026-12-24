@@ -47,6 +47,8 @@ from backend.reports.router import (
     statements_router,
 )
 from backend.reviews.router import router as reviews_router
+from backend.notifications.router import router as notifications_router
+from backend.admin.router import router as admin_router
 
 # Webhook routers — NO api prefix (third parties POST to the exact URL)
 # Both modules export the name `webhook_router`, so alias them here.
@@ -87,6 +89,7 @@ def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
     app = FastAPI(
         title=settings.APP_NAME,
+        version="1.0.0",
         debug=settings.DEBUG,
         docs_url="/docs" if settings.DEBUG else None,
         redoc_url="/redoc" if settings.DEBUG else None,
@@ -109,23 +112,27 @@ def create_app() -> FastAPI:
     # ------------------------------------------------------------------
     # API routers — all under API_V1_PREFIX
     # ------------------------------------------------------------------
-    app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(users_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(farmers_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(buyers_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(listings_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(saved_listings_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(transporters_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(enquiries_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(livestreams_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(orders_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(shipments_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(payments_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(payouts_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(receipts_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(statements_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(admin_reports_router, prefix=settings.API_V1_PREFIX)
-    app.include_router(reviews_router, prefix=settings.API_V1_PREFIX)
+    p = settings.API_V1_PREFIX
+
+    app.include_router(auth_router, prefix=p)
+    app.include_router(users_router, prefix=p)
+    app.include_router(farmers_router, prefix=p)
+    app.include_router(buyers_router, prefix=p)
+    app.include_router(listings_router, prefix=p)
+    app.include_router(saved_listings_router, prefix=p)
+    app.include_router(transporters_router, prefix=p)
+    app.include_router(enquiries_router, prefix=p)
+    app.include_router(livestreams_router, prefix=p)
+    app.include_router(orders_router, prefix=p)
+    app.include_router(shipments_router, prefix=p)
+    app.include_router(payments_router, prefix=p)
+    app.include_router(payouts_router, prefix=p)
+    app.include_router(receipts_router, prefix=p)
+    app.include_router(statements_router, prefix=p)
+    app.include_router(admin_reports_router, prefix=p)
+    app.include_router(reviews_router, prefix=p)
+    app.include_router(notifications_router, prefix=p)
+    app.include_router(admin_router, prefix=p)
 
     # ------------------------------------------------------------------
     # Webhook routers — NO api prefix.

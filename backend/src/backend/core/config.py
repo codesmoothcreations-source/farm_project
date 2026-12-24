@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     PAYSTACK_WEBHOOK_SECRET: str | None = None
     PAYSTACK_CALLBACK_URL: str = "http://localhost:3000/payment-complete"
 
+    APP_URL: str = "http://localhost:3000"
+
     @property
     def is_product(self) -> bool:
         # NOTE: literal is "productions" — matches current .env usage. If

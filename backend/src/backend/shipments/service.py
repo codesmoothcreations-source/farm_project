@@ -260,6 +260,30 @@ async def accept_gig(
         )
     )
 
+    # Phase 9: notify farmer that a transporter accepted.
+    # Get order number for the message without lazy-loading (we don't
+    # selectinload Order on this path).
+    order_number = (
+        await db.execute(
+            select(Order.order_number).where(Order.id == shipment.order_id)
+        )
+    ).scalar_one_or_none() or ""
+
+    from backend.notifications.service import notify
+
+    await notify(
+        db,
+        user_id=shipment.farmer_id,
+        type="shipment.assigned",
+        title="Transporter assigned",
+        body=f"A transporter has accepted your shipment for order {order_number}.",
+        data={
+            "shipment_id": str(shipment.id),
+            "order_id": str(shipment.order_id),
+        },
+        also_email=True,
+    )
+
     # Lazy import — avoid orders ↔ shipments module-level cycle.
     from backend.orders.service import derive_and_update_order_status
 
@@ -349,6 +373,37 @@ async def transition_status(
                 update(TransporterProfile)
                 .where(TransporterProfile.user_id == transporter_user_id)
                 .values(status=TransporterAvailability.AVAILABLE)
+            )
+
+    if payload.status == ShipmentStatus.DELIVERED:
+        order_number = (
+            await db.execute(
+                select(Order.order_number).where(Order.id == shipment.order_id)
+            )
+        ).scalar_one_or_none() or ""
+        buyer_id_row = (
+            await db.execute(
+                select(Order.buyer_id).where(Order.id == shipment.order_id)
+            )
+        ).scalar_one_or_none()
+
+        if buyer_id_row is not None:
+            from backend.notifications.service import notify
+
+            await notify(
+                db,
+                user_id=buyer_id_row,
+                type="shipment.delivered",
+                title="Your order has been delivered",
+                body=(
+                    f"Please confirm delivery for order {order_number}. "
+                    "Auto-confirms in 24h."
+                ),
+                data={
+                    "shipment_id": str(shipment.id),
+                    "order_id": str(shipment.order_id),
+                },
+                also_email=True,
             )
 
     from backend.orders.service import derive_and_update_order_status
@@ -661,6 +716,35 @@ async def confirm_pickup(
         )
     )
 
+    # Phase 9: notify buyer — goods are on the way.
+    # `shipment.order` isn't loaded in this path; fetch order_number.
+    order_number = (
+        await db.execute(
+            select(Order.order_number).where(Order.id == shipment.order_id)
+        )
+    ).scalar_one_or_none() or ""
+    buyer_id_row = (
+        await db.execute(
+            select(Order.buyer_id).where(Order.id == shipment.order_id)
+        )
+    ).scalar_one_or_none()
+
+    if buyer_id_row is not None:
+        from backend.notifications.service import notify
+
+        await notify(
+            db,
+            user_id=buyer_id_row,
+            type="shipment.picked_up",
+            title="Your order is on the way",
+            body=f"Shipment for order {order_number} has been picked up by the transporter.",
+            data={
+                "shipment_id": str(shipment.id),
+                "order_id": str(shipment.order_id),
+            },
+            also_email=True,
+        )
+
     from backend.orders.service import derive_and_update_order_status
 
     await derive_and_update_order_status(db, shipment.order_id)
@@ -740,6 +824,35 @@ async def confirm_delivery(
         )
     )
 
+        # Phase 9: notify farmer + transporter that payouts are queued.
+    from backend.notifications.service import notify
+
+    await notify(
+        db,
+        user_id=shipment.farmer_id,
+        type="payout.pending",
+        title="Payout queued",
+        body=(
+            f"Buyer confirmed delivery for order "
+            f"{shipment.order.order_number}. Your payout is in the next batch."
+        ),
+        data={"shipment_id": str(shipment.id)},
+        also_email=True,
+    )
+    if shipment.transporter_id:
+        await notify(
+            db,
+            user_id=shipment.transporter_id,
+            type="payout.pending",
+            title="Payout queued",
+            body=(
+                f"Delivery confirmed for order "
+                f"{shipment.order.order_number}. Your payout is in the next batch."
+            ),
+            data={"shipment_id": str(shipment.id)},
+            also_email=True,
+        )
+
     from backend.orders.service import derive_and_update_order_status
 
     await derive_and_update_order_status(db, shipment.order_id)
@@ -810,6 +923,25 @@ async def open_dispute(
             actor_id=buyer_id,
             note=f"Dispute opened: {reason}",
         )
+    )
+
+        # Phase 9: notify farmer that a dispute was opened.
+    from backend.notifications.service import notify
+
+    await notify(
+        db,
+        user_id=shipment.farmer_id,
+        type="dispute.opened",
+        title="A dispute has been opened",
+        body=(
+            f"Buyer opened a dispute for order "
+            f"{shipment.order.order_number}. Reason: {reason}"
+        ),
+        data={
+            "shipment_id": str(shipment.id),
+            "order_id": str(shipment.order_id),
+        },
+        also_email=True,
     )
 
     from backend.orders.service import derive_and_update_order_status
