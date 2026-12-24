@@ -41,6 +41,12 @@ from backend.payments.router import (
     payouts_router as payouts_router,
     router as payments_router,
 )
+from backend.reports.router import (
+    admin_reports_router,
+    receipts_router,
+    statements_router,
+)
+from backend.reviews.router import router as reviews_router
 
 # Webhook routers — NO api prefix (third parties POST to the exact URL)
 # Both modules export the name `webhook_router`, so alias them here.
@@ -116,6 +122,10 @@ def create_app() -> FastAPI:
     app.include_router(shipments_router, prefix=settings.API_V1_PREFIX)
     app.include_router(payments_router, prefix=settings.API_V1_PREFIX)
     app.include_router(payouts_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(receipts_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(statements_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_reports_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(reviews_router, prefix=settings.API_V1_PREFIX)
 
     # ------------------------------------------------------------------
     # Webhook routers — NO api prefix.
