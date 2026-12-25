@@ -160,3 +160,29 @@ def verify_webhook_signature(raw_body: bytes, signature: str) -> bool:
         return False
     expected = hmac.new(secret.encode(), raw_body, hashlib.sha512).hexdigest()
     return secrets.compare_digest(expected, signature)
+
+
+async def refund_transaction(
+    reference: str, amount_pesewas: int | None = None
+) -> dict[str, Any]:
+    """Refund a Paystack transaction.
+
+    If `amount_pesewas` is None → full refund. Otherwise → partial refund
+    in pesewas.
+    """
+    body: dict[str, Any] = {"transaction": reference}
+    if amount_pesewas is not None:
+        body["amount"] = amount_pesewas
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{PAYSTACK_BASE_URL}/refund",
+                headers=_auth_headers(),
+                json=body,
+            )
+    except httpx.TimeoutException:
+        raise AppError("Payment provider timeout", code="paystack_timeout")
+
+    _raise_for_paystack(resp)
+    return resp.json().get("data", {})

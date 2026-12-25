@@ -75,6 +75,23 @@ async def create_enquiry(
             body=payload.initial_message,
         )
     )
+
+    # Phase 9: notify farmer.
+    from backend.notifications.service import notify
+
+    await notify(
+        db,
+        user_id=listing.farmer_id,
+        type="enquiry.received",
+        title="New enquiry on your listing",
+        body=f"Someone is interested in '{listing.title}'.",
+        data={
+            "enquiry_id": str(enquiry.id),
+            "listing_id": str(listing.id),
+        },
+        also_email=True,
+    )
+
     await db.commit()
 
     # Re-fetch with messages eager-loaded for the response.
@@ -121,6 +138,25 @@ async def send_message(
 
     enquiry.last_activity_at = datetime.now(timezone.utc)
 
+    # Phase 9: notify the other party.
+    other_id = (
+        enquiry.farmer_id
+        if sender_id == enquiry.buyer_id
+        else enquiry.buyer_id
+    )
+    from backend.notifications.service import notify
+
+    await notify(
+        db,
+        user_id=other_id,
+        type="enquiry.message",
+        title="New message",
+        body=f"New message in your enquiry: {payload.body[:100]}",
+        data={"enquiry_id": str(enquiry.id)},
+        also_email=False,
+    )
+
+    # My auto auto-status check
     # First farmer reply flips OPEN → REPLIED. Later messages don't touch status.
     if (
         sender_id == enquiry.farmer_id

@@ -98,3 +98,5 @@ require_transporter = require_roles(UserRole.TRANSPORTER)
 CurrentFarmer = Annotated[User, Depends(require_farmer)]
 CurrentBuyer = Annotated[User, Depends(require_buyer)]
 CurrentTransporter = Annotated[User, Depends(require_transporter)]
+# currentAdmin = Annotated[User, Depends(require_admin)]
+CurrentAdmin = Annotated[User, Depends(require_admin)]
