@@ -8,6 +8,7 @@ plus atomic UPDATEs on Payment/Payout/Order.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -120,6 +121,26 @@ async def initiate_payment(
     )
 
 
+
+async def _generate_and_email_receipt(receipt_id: uuid.UUID) -> None:
+    """Background task — generate receipt PDF, then email it.
+
+    Never raises. If it fails, the receipt row stays with pdf_url=NULL
+    and the client's next GET /receipts/{id} will regenerate on-demand.
+    """
+    from backend.core.database import AsyncSessionLocal
+    from backend.reports import service as reports_service
+
+    try:
+        async with AsyncSessionLocal() as db:
+            receipt = await reports_service.generate_receipt_pdf(db, receipt_id)
+        if receipt.pdf_url:
+            await reports_service.email_receipt(receipt)
+    except Exception:
+        logger.exception("Receipt generation failed for %s", receipt_id)
+
+
+
 # ---------------------------------------------------------------------------
 # Webhook entry
 # ---------------------------------------------------------------------------
@@ -127,6 +148,7 @@ async def initiate_payment(
 async def handle_paystack_webhook(
     db: AsyncSession, raw_body: bytes, signature: str
 ) -> None:
+    """Verify + dispatch a Paystack webhook event. Idempotent."""
     if not paystack_service.verify_webhook_signature(raw_body, signature):
         raise AuthError("Invalid webhook signature")
 
@@ -142,7 +164,6 @@ async def handle_paystack_webhook(
     if not event or not reference:
         return
 
-    # Idempotency: insert event row first; duplicate → skip dispatch.
     event_id = f"{event}:{reference}"
     try:
         db.add(
@@ -158,10 +179,12 @@ async def handle_paystack_webhook(
         logger.info("Duplicate webhook: %s", event_id)
         return
 
-    # Dispatch
+    receipt_id: uuid.UUID | None = None
     try:
         if event == "charge.success":
-            await _handle_charge_success(db, data)
+            receipt = await _handle_charge_success(db, data)
+            if receipt is not None:
+                receipt_id = receipt.id
         elif event == "transfer.success":
             await _handle_transfer_success(db, data)
         elif event == "transfer.failed":
@@ -175,7 +198,6 @@ async def handle_paystack_webhook(
         await db.rollback()
         raise
 
-    # Mark processed
     await db.execute(
         update(WebhookEvent)
         .where(
@@ -186,12 +208,18 @@ async def handle_paystack_webhook(
     )
     await db.commit()
 
+    # Phase 7: receipt PDF generation + email AFTER the webhook commits.
+    # Fire-and-forget so we don't block the 200 response to Paystack.
+    if receipt_id is not None:
+        asyncio.create_task(_generate_and_email_receipt(receipt_id))
+
 
 # ---------------------------------------------------------------------------
 # charge.success
 # ---------------------------------------------------------------------------
 
-async def _handle_charge_success(db: AsyncSession, data: dict) -> None:
+async def _handle_charge_success(db: AsyncSession, data: dict):
+    """Handle charge.success. Returns the created Receipt (or None)."""
     reference = data.get("reference")
     payment = (
         await db.execute(
@@ -200,9 +228,8 @@ async def _handle_charge_success(db: AsyncSession, data: dict) -> None:
     ).scalar_one_or_none()
     if payment is None:
         logger.warning("Payment not found for reference: %s", reference)
-        return
+        return None
 
-    # Amount sanity — never trust webhook amount blindly.
     if data.get("amount") is not None and payment.amount_pesewas != data["amount"]:
         logger.error(
             "Amount mismatch ref=%s expected=%d got=%s",
@@ -213,11 +240,9 @@ async def _handle_charge_success(db: AsyncSession, data: dict) -> None:
             .where(Payment.id == payment.id)
             .values(status=PaymentStatus.FAILED, provider_payload=data)
         )
-        return
+        return None
 
     now = datetime.now(timezone.utc)
-
-    # Atomic payment success — 0 rows = already processed.
     result = await db.execute(
         update(Payment)
         .where(
@@ -236,9 +261,8 @@ async def _handle_charge_success(db: AsyncSession, data: dict) -> None:
     )
     if result.scalar_one_or_none() is None:
         logger.info("Payment already marked success: %s", reference)
-        return
+        return None
 
-    # Atomic order paid_at — 0 rows = already paid.
     order_result = await db.execute(
         update(Order)
         .where(Order.id == payment.order_id, Order.paid_at.is_(None))
@@ -249,11 +273,12 @@ async def _handle_charge_success(db: AsyncSession, data: dict) -> None:
         logger.warning(
             "Order already paid or missing: %s", payment.order_id
         )
-        return
+        return None
 
     order = (
         await db.execute(select(Order).where(Order.id == payment.order_id))
     ).scalar_one()
+
     db.add(
         OrderStatusHistory(
             order_id=order.id,
@@ -263,6 +288,14 @@ async def _handle_charge_success(db: AsyncSession, data: dict) -> None:
             note=f"Payment succeeded — ref {reference}",
         )
     )
+
+    # Phase 7: create the receipt row (idempotent). PDF generation +
+    # email happen in the caller AFTER the webhook transaction commits.
+    from backend.reports.service import create_receipt_for_payment
+
+    receipt = await create_receipt_for_payment(db, payment, order)
+    await db.flush()
+    return receipt
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +359,11 @@ async def _handle_transfer_success(db: AsyncSession, data: dict) -> None:
                         note="All payouts paid — shipment completed",
                     )
                 )
+
+    # Phase 7: mark any statement as PAID when all its payouts are paid.
+    from backend.reports.service import mark_statements_paid_if_ready
+
+    await mark_statements_paid_if_ready(db, [p.id for p in payouts])
 
     # Roll up order status
     from backend.orders.service import derive_and_update_order_status

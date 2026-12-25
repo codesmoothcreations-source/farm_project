@@ -59,3 +59,15 @@ from backend.livestreams.models import (  # noqa: F401
     LivestreamRecording,
     LivestreamViewerSession,
 )
+
+# Reports — Phase 7
+from backend.reports.models import PayoutStatement, Receipt  # noqa: F401
+
+# Reviews — Phase 8
+from backend.reviews.models import Review  # noqa: F401
+
+# Notifications — Phase 9
+from backend.notifications.models import Notification  # noqa: F401
+
+# Admin audit — Phase 9
+from backend.admin.models import AuditLog  # noqa: F401
